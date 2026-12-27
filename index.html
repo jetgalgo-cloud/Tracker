@@ -655,7 +655,7 @@ $("#bHelp").onclick=()=>$("#hdlg").classList.add("on");$("#hNo").onclick=()=>$("
 $("#bWipe").onclick=()=>{const n=S.orders.length,tot=S.orders.reduce((a,o)=>a+(+o.total||0),0),cu=custList?custList().length:0;
  $("#wInfo").innerHTML="This will delete:<ul style='margin:4px 0 0 18px'><li><b>"+n+"</b> sales (total "+peso(tot)+")</li><li><b>"+cu+"</b> customers and "+S.inq.length+" price-list requests</li><li><b>"+S.adj.length+"</b> stock adjustments, <b>"+S.reorders.length+"</b> re-orders and package stock</li></ul>";
  $("#wTxt").value="";$("#wdlg").classList.add("on")};
-const PUB="4323247f59b3bca18ba321009f12949f9a02420ee20adf7276a57a6ba2ebe54d",LIM=20;
+const PUB="4323247f59b3bca18ba321009f12949f9a02420ee20adf7276a57a6ba2ebe54d",LIM=10;
 const h2u=h=>Uint8Array.from(h.match(/../g).map(x=>parseInt(x,16)));
 const b64u=s=>{s=s.replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";const r=atob(s);return Uint8Array.from(r,c=>c.charCodeAt(0))};
 const regB=()=>{reg();return _rb};
@@ -681,7 +681,7 @@ function openLic(){const L=lic(),r=reg();$("#lBody").innerHTML=(r?'🔒 Register
 $("#bLic").onclick=openLic;$("#lNo").onclick=()=>$("#ldlg").classList.remove("on");
 $("#lOk").onclick=()=>{const v=$("#lKey").value.trim(),r=licCheck(v);if(!r.ok){$("#lMsg").textContent=r.why||"Enter a key";return}S.lic=v;persist();$("#ldlg").classList.remove("on");showLic();setStatus("Licensed to "+r.name+" ✓")};
 const trialBlocked=()=>{if(!lic().ok&&trialUsed()>=LIM){openLic();return true}return false};
-const VER="NOV326 v6.18";$("#hVer").textContent=VER;$("#sheetVer").textContent=VER;
+const VER="NOV326 v6.19";$("#hVer").textContent=VER;$("#sheetVer").textContent=VER;
 const h53=s=>{let a=0xdeadbeef,b=0x41c6ce57;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);return 4294967296*(2097151&b)+(a>>>0)};const PASS_OK=7704058228432414;
 $("#wNo").onclick=()=>$("#wdlg").classList.remove("on");
 $("#wGo").onclick=async()=>{if(h53($("#wTxt").value)!==PASS_OK){$("#wTxt").value="";msg("Incorrect passcode. To reset, contact support: Jet Galgo 0969 142 3223 (call / SMS).");return}
