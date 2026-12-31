@@ -226,11 +226,12 @@ table.o td{height:var(--rowh,5.9mm)}table.o .xr td{height:4.6mm;padding:0 5px}ta
  <div class="panel" id="p-inv">
   <div class="cards"><div class="card"><b id="vIn">₱0</b><span>Initial capital / total stock-in @ SRP</span></div><div class="card"><b id="vOh">₱0</b><span>Balance on hand @ SRP</span></div><div class="card"><b id="vOhDp">₱0</b><span>Balance on hand @ DP (cost)</span></div><div class="card"><b id="vSold">₱0</b><span>Stock sold @ SRP</span></div></div>
   <div class="row"><button id="bSetup">⚙ Setup wizard (agent + packages)</button></div>
-  <div class="row">Add / adjust stock: <select id="aPid"></select> units <input id="aQty" type="number" placeholder="+in / −out" style="width:100px"> <input id="aNote" placeholder="Note (e.g. delivery)"> <button class="p" id="aAdd">Add</button> <button id="bCnt">📋 Stock count</button>
+  <div class="row">Add / adjust stock: <select id="aPid"></select> units <input id="aQty" type="number" placeholder="+in / −out" style="width:100px"> <select id="aWhy"><option value="">Reason…</option><option>Delivery</option><option>Damaged</option><option>Expired</option><option>Free sample</option><option>Other</option></select> <input id="aNote" placeholder="Note (e.g. delivery)"> <button class="p" id="aAdd">Add</button> <button id="bCnt">📋 Stock count</button>
    <span style="color:var(--mut);font-size:12px">Units = pieces for capsules/softgels/sachets, items for skincare. A bottle of 60s = 60 units.</span></div>
   <div id="lowBan" class="noprint"></div>
+  <div class="row noprint" id="invF"><span style="color:var(--mut);font-size:12px">Show:</span> <button data-if="all">All</button> <button data-if="low">Needs restocking</button> <button data-if="out">Out of stock</button></div>
   <table class="t"><thead><tr><th>Product</th><th>Units / bot</th><th>SRP / bot|box</th><th>DP / bot|box</th><th>Stock in</th><th>Sold</th><th>On hand</th><th>≈ Bots/Boxes</th><th>Status</th><th>Stock-in value (capital @ SRP)</th><th>On-hand value (balance @ SRP)</th></tr></thead><tbody id="irows"></tbody></table>
-  <h4>Stock adjustments</h4><div id="pkNote" style="color:var(--mut);font-size:12px;margin:2px 0 6px"></div>
+  <h4>Stock adjustments</h4><div id="dmgNote" style="font-size:12px;margin:2px 0 6px"></div><div id="pkNote" style="color:var(--mut);font-size:12px;margin:2px 0 6px"></div>
   <table class="t"><thead><tr><th>Date</th><th>Product</th><th>Units</th><th>Note</th><th></th></tr></thead><tbody id="adjrows"></tbody></table>
  </div>
 
@@ -294,6 +295,8 @@ table.o td{height:var(--rowh,5.9mm)}table.o .xr td{height:4.6mm;padding:0 5px}ta
 <label>Company / dealer name (optional)<br><input id="bzN" style="width:100%" placeholder="Printed at the top of the checklist and receipts"><div id="bzLock" class="m" style="display:none;font-size:12px;color:var(--mut)"></div><label style="display:block;margin-top:6px">Branch (optional)</label><input id="bzB" style="width:100%" maxlength="40" placeholder="e.g. Cebu"></label><br><br>
 <label>Re-order contact person<br><input id="bzC" style="width:100%" placeholder="Name"></label><br><br>
 <label>Re-order contact mobile<br><input id="bzP" type="tel" style="width:100%" placeholder="09xx xxx xxxx"></label>
+<label>Receipt address / extra lines (optional)<br><textarea id="bzA" rows="2" style="width:100%" placeholder="e.g. 123 Rizal St., Cebu City&#10;fb.com/yourshop"></textarea></label><br><br>
+<label>Receipt footer message (optional)<br><input id="bzM" style="width:100%" placeholder="Thank you. Keep this receipt."></label>
 <p style="font-size:12px;color:var(--mut);margin:8px 0">The contact prints as "For Re-orders : Contact" on every checklist and receipt. You can still change it on a single order.</p>
 <p><button class="p" id="bzS">Save</button> <button id="bzX">Cancel</button></p></div></div>
 <div class="dlg" id="wdlg"><div style="max-width:440px"><h3 style="margin:0 0 6px;color:#b00020">Reset all data</h3><div id="wInfo" style="margin-bottom:8px"></div>
@@ -491,13 +494,17 @@ const val=(p,u)=>u/p.u*(+P(p.id).bt||0);
 const dpUnit=p=>(+P(p.id).dp||0)/p.u;
 const costOf=it=>r2((it.pc||0)*dpUnit(PRODUCTS[it.pid])+(it.bt||0)*(+P(it.pid).dp||0));
 const itemCost=it=>it.cost!==undefined&&it.cost!==""?+it.cost:costOf(it);
+let invF="all";
+const keepInv=p=>{if(invF==="all")return true;const oh=stockIn(p.id)-soldUnits(p.id);return invF==="out"?oh<=0:oh<=(P(p.id).low||0)};
 function renderInv(){
+ {const all=PRO().filter(isOn),lo=all.filter(p=>stockIn(p.id)-soldUnits(p.id)<=(P(p.id).low||0)).length,ou=all.filter(p=>stockIn(p.id)-soldUnits(p.id)<=0).length;
+  $$("#invF [data-if]").forEach(b=>{const k=b.dataset.if;b.textContent=k==="all"?"All":k==="low"?"Needs restocking ("+lo+")":"Out of stock ("+ou+")";b.style.cssText=invF===k?"background:#0a6b3b;color:#fff;border-color:#0a6b3b":"";b.onclick=()=>{invF=k;renderInv()}})}
  $("#aPid").innerHTML=GROUPS.map(([c,t])=>`<optgroup label="${t}">`+PRO().filter(p=>p.cat===c&&(isOn(p)||stockIn(p.id)-soldUnits(p.id)!==0)).map(p=>`<option value="${p.id}">${p.full}${isOn(p)?"":" (hidden)"}</option>`).join("")+"</optgroup>").join("");
  const irow=p=>{const si=stockIn(p.id),so=soldUnits(p.id),oh=si-so,low=P(p.id).low||0,st=oh<=0?"OUT":oh<=low?"LOW":"OK";
   return `<tr class="${st!=="OK"&&si&&isOn(p)?"low":""}"><td>${p.full}${isOn(p)?"":" <small>(hidden)</small>"}</td><td class="n">${p.u}</td><td class="n">${peso(P(p.id).bt)}</td><td class="n">${P(p.id).dp>0?peso(+P(p.id).dp):"—"}</td><td class="n">${si}</td><td class="n">${so}</td><td class="n"><b>${oh}</b></td><td class="n">${p.u>1?(oh/p.u).toFixed(1):oh}</td><td class="${st==="OK"?"ok":""}">${si?st:"—"}</td><td class="n">${peso(val(p,si))}</td><td class="n"><b>${peso(val(p,oh))}</b></td></tr>`};
  let gIn=0,gOh=0;
  $("#irows").innerHTML=GROUPS.map(([c,t])=>{const ps=PRO().filter(p=>p.cat===c),vi=ps.reduce((x,p)=>x+val(p,stockIn(p.id)),0),vo=ps.reduce((x,p)=>x+val(p,stockIn(p.id)-soldUnits(p.id)),0);gIn+=vi;gOh+=vo;
-  return `<tr><th colspan="11" style="background:${c==="AURORA"?"#f3e6f0":"#e6f2ec"}">${t}</th></tr>`+ps.filter(p=>isOn(p)||stockIn(p.id)-soldUnits(p.id)!==0).map(irow).join("")+`<tr style="background:#f4f6f8;font-weight:bold"><td colspan="9" style="text-align:right">${c} TOTAL</td><td class="n">${peso(vi)}</td><td class="n">${peso(vo)}</td></tr>`}).join("")+
+  return `<tr><th colspan="11" style="background:${c==="AURORA"?"#f3e6f0":"#e6f2ec"}">${t}</th></tr>`+ps.filter(p=>(isOn(p)||stockIn(p.id)-soldUnits(p.id)!==0)&&keepInv(p)).map(irow).join("")+`<tr style="background:#f4f6f8;font-weight:bold"><td colspan="9" style="text-align:right">${c} TOTAL</td><td class="n">${peso(vi)}</td><td class="n">${peso(vo)}</td></tr>`}).join("")+
   `<tr style="background:var(--hd);font-weight:bold"><td colspan="9" style="text-align:right">GRAND TOTAL (all products)</td><td class="n">${peso(gIn)}</td><td class="n">${peso(gOh)}</td></tr>`+(PRODUCTS.some(p=>!isOn(p)&&stockIn(p.id)-soldUnits(p.id)===0)?`<tr><td colspan="11" style="font-size:12px;color:var(--mut)">Hidden products with no stock are not listed. Totals still include their history.</td></tr>`:"");
  {const L=PRO().map(p=>{const si=stockIn(p.id),oh=si-soldUnits(p.id),low=P(p.id).low||0;return{p,si,oh,low}}).filter(r=>isOn(r.p)&&r.si&&r.oh<=r.low);
   const out=L.filter(r=>r.oh<=0).length;
@@ -505,10 +512,12 @@ function renderInv(){
   document.querySelector('.tab[data-t=inv]').textContent="Inventory"+(L.length?" ⚠"+L.length:"")}
  $("#vIn").textContent=peso(gIn);$("#vOh").textContent=peso(gOh);$("#vOhDp").textContent=peso(PRO().reduce((x,p)=>x+(stockIn(p.id)-soldUnits(p.id))*dpUnit(p),0));$("#vSold").textContent=peso(gIn-gOh);
  const pkN=PKG.map((g,i)=>(+S.pk.q[i]?g[0]+" x"+S.pk.q[i]:"")).filter(Boolean).join(", ");const pkTot=PKG.reduce((x,g,i)=>x+(+S.pk.q[i]||0)*(+S.pkp[i]||0),0);$("#pkNote").textContent=pkN?"Opening stock from packages (Packages sheet in Excel): "+pkN+" — package purchase total "+peso(pkTot)+(S.pk.sub?" — Face Serum replaced by Eye Cream.":""):"";$("#adjrows").innerHTML=S.adj.slice().reverse().map(a=>`<tr><td>${a.date}</td><td>${PRODUCTS[a.pid].full}</td><td class="n">${a.qty>0?"+":""}${a.qty}</td><td>${esc(a.note)}</td><td><button data-ad="${a.id}">🗑</button></td></tr>`).join("")||`<tr><td colspan="5">No adjustments. Opening stock can be typed in the Initial Stock sheet of ifern-data.xlsx, or added above.</td></tr>`;
+ {const mo=today().slice(0,7),d=S.adj.filter(a=>/^(Damaged|Expired)/.test(a.note||"")&&String(a.date).slice(0,7)===mo),u=d.reduce((x,a)=>x+Math.abs(a.qty),0),v=d.reduce((x,a)=>x+Math.abs(a.qty)*dpUnit(PRODUCTS[a.pid]),0);$("#dmgNote").innerHTML=d.length?`<span style="color:#7a1f1f"><b>Damaged / expired this month:</b> ${d.length} entr${d.length>1?"ies":"y"}, ${u} units, about ${peso(r2(v))} at DP (cost).</span>`:""}
  $$("[data-ad]").forEach(b=>b.onclick=()=>{S.adj=S.adj.filter(a=>a.id!=b.dataset.ad);persist();renderAll()});
 }
-$("#aAdd").onclick=()=>{const q=+$("#aQty").value;if(!q){msg("Enter a quantity (negative to deduct).");return}
- S.adj.push({id:Date.now(),date:today(),pid:+$("#aPid").value,qty:q,note:$("#aNote").value});$("#aQty").value="";$("#aNote").value="";persist();renderAll()};
+$("#aAdd").onclick=()=>{let q=+$("#aQty").value;if(!q){msg("Enter a quantity (negative to deduct).");return}
+ const why=$("#aWhy").value;if(/^(Damaged|Expired)$/.test(why))q=-Math.abs(q);const nt=$("#aNote").value.trim();
+ S.adj.push({id:Date.now(),date:today(),pid:+$("#aPid").value,qty:q,note:why?why+(nt?": "+nt:""):nt});$("#aQty").value="";$("#aNote").value="";$("#aWhy").value="";persist();renderAll()};
 
 /* ---------- physical stock count ---------- */
 const cnRead=()=>$$("#cnRows tr").map(tr=>{const p=PRODUCTS[+tr.dataset.p],b=tr.querySelector("[data-c=b]").value,l=tr.querySelector("[data-c=l]"),lv=l?l.value:"";
@@ -656,9 +665,9 @@ function openSetup(){{$("#sLogo").innerHTML=`<img src="${LOGO}" style="width:54p
  $("#sdlg").classList.add("on")}
 const bizAg=()=>S.agent&&(S.agent.name||S.agent.mobile)?[S.agent.name,S.agent.mobile].filter(Boolean).join(" - "):(S.contact||"");
 function applyBiz(){$("#coName").textContent=coFull();if(!$("#reContact").value.trim())$("#reContact").value=S.contact||"";recalc()}
-function openBiz(){$("#bzN").value=S.company||"";$("#bzB").value=reg()?regB().branch:(S.branch||"");$("#bzB").readOnly=!!reg();$("#bzC").value=S.agent?S.agent.name:(S.contact||"");$("#bzP").value=S.agent?S.agent.mobile:"";$("#bdlg").classList.add("on")}
+function openBiz(){$("#bzA").value=S.addr||"";$("#bzM").value=S.msg||"";$("#bzN").value=S.company||"";$("#bzB").value=reg()?regB().branch:(S.branch||"");$("#bzB").readOnly=!!reg();$("#bzC").value=S.agent?S.agent.name:(S.contact||"");$("#bzP").value=S.agent?S.agent.mobile:"";$("#bdlg").classList.add("on")}
 $("#bBiz").onclick=openBiz;$("#bzX").onclick=()=>$("#bdlg").classList.remove("on");
-$("#bzS").onclick=()=>{const old=bizAg(),n=$("#bzC").value.trim(),m=$("#bzP").value.trim();S.company=$("#bzN").value.trim();if(!reg())S.branch=$("#bzB").value.trim();S.agent=(n||m)?{name:n,mobile:m}:null;S.contact=[n,m].filter(Boolean).join(" - ");
+$("#bzS").onclick=()=>{S.addr=$("#bzA").value.trim();S.msg=$("#bzM").value.trim();const old=bizAg(),n=$("#bzC").value.trim(),m=$("#bzP").value.trim();S.company=$("#bzN").value.trim();if(!reg())S.branch=$("#bzB").value.trim();S.agent=(n||m)?{name:n,mobile:m}:null;S.contact=[n,m].filter(Boolean).join(" - ");
  if(!$("#reContact").value.trim()||$("#reContact").value===old)$("#reContact").value=S.contact;persist();applyBiz();renderAll();$("#bdlg").classList.remove("on");setStatus("My details saved ✓")};
 function maybeSetup(){if(stockEmpty()&&!S.setupDone)openSetup()}
 $("#sNo").onclick=()=>{S.setupDone=true;persist();$("#sdlg").classList.remove("on")};
@@ -701,7 +710,7 @@ function openLic(){const L=lic(),r=reg();$("#lBody").innerHTML=(r?'🔒 Register
 $("#bLic").onclick=openLic;$("#lNo").onclick=()=>$("#ldlg").classList.remove("on");
 $("#lOk").onclick=()=>{const v=$("#lKey").value.trim(),r=licCheck(v);if(!r.ok){$("#lMsg").textContent=r.why||"Enter a key";return}S.lic=v;persist();$("#ldlg").classList.remove("on");showLic();setStatus("Licensed to "+r.name+" ✓")};
 const trialBlocked=()=>{if(!lic().ok&&trialUsed()>=LIM){openLic();return true}return false};
-const VER="NOV326 v6.24";$("#hVer").textContent=VER;$("#sheetVer").textContent=VER;
+const VER="NOV326 v6.25";$("#hVer").textContent=VER;$("#sheetVer").textContent=VER;
 const h53=s=>{let a=0xdeadbeef,b=0x41c6ce57;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);return 4294967296*(2097151&b)+(a>>>0)};const PASS_OK=7704058228432414;
 $("#wNo").onclick=()=>$("#wdlg").classList.remove("on");
 $("#wGo").onclick=async()=>{if(h53($("#wTxt").value)!==PASS_OK){$("#wTxt").value="";msg("Incorrect passcode. To reset, contact support: Jet Galgo 0969 142 3223 (call / SMS).");return}
@@ -831,17 +840,17 @@ const mny=n=>(Math.round(n*100)/100).toLocaleString("en-PH",{minimumFractionDigi
 const unitW=p=>p.u>1?(/bot/.test(p.label)?"bot":"box"):"pc";
 function recParts(o){return{paid:((o.paid===""||o.paid===undefined)?o.total:+o.paid)+paidSum(o),bal:balOf(o)}}
 function recText(o){const{paid,bal}=recParts(o),L=[];
- L.push(coFull()||"i-FERN","SALES RECEIPT No. "+o.no,o.date,"Customer: "+o.name+(o.contact?" ("+o.contact+")":""),"------------------------");
+ L.push(coFull()||"i-FERN",...String(S.addr||"").split(/\n/).filter(Boolean),"SALES RECEIPT No. "+o.no,o.date,"Customer: "+o.name+(o.contact?" ("+o.contact+")":""),"------------------------");
  o.items.forEach(i=>{const p=PRODUCTS[i.pid];L.push(p.name+" "+p.label,"  "+(i.bt?i.bt+" "+unitW(p):"")+(i.bt&&i.pc?" + ":"")+(i.pc?i.pc+" pcs":"")+"  "+peso(i.amt))});
  L.push("------------------------");if(o.disc>0)L.push("Subtotal: "+peso(o.gross),"Discount: -"+peso(o.disc));L.push("TOTAL: "+peso(o.total),"Paid"+(o.pay?" ("+o.pay+")":"")+": "+peso(paid));if(o.change>0)L.push("Change: "+peso(o.change));if(bal>0.5)L.push("Balance due: "+peso(bal));
- L.push("------------------------","Re-order: "+(o.agent||S.contact||""),"Thank you. Keep this receipt.","Not an official BIR receipt.");return L.join("\n")}
+ L.push("------------------------","Re-order: "+(o.agent||S.contact||""),(S.msg||"Thank you. Keep this receipt."),"Not an official BIR receipt.");return L.join("\n")}
 function rec58(o){const W=32,pad=(l,r)=>l+" ".repeat(Math.max(1,W-l.length-r.length))+r,ctr=s=>" ".repeat(Math.max(0,Math.floor((W-s.length)/2)))+s,line="-".repeat(W);
  const wrap=s=>{const out=[];let cur="";String(s).split(/\s+/).forEach(w=>{while(w.length>W){if(cur){out.push(cur);cur=""}out.push(w.slice(0,W));w=w.slice(W)}if(cur&&(cur+" "+w).length>W){out.push(cur);cur=w}else cur=cur?cur+" "+w:w});if(cur)out.push(cur);return out};
  const{paid,bal}=recParts(o),L=[];const d=new Date(o.date+"T12:00:00").toLocaleDateString("en-PH",{day:"numeric",month:"short",year:"numeric"});
- L.push(...wrap(coFull()||"i-FERN").map(ctr),line,"RECEIPT "+o.no,d,...wrap("Cust: "+o.name),line);
+ L.push(...wrap(coFull()||"i-FERN").map(ctr),...String(S.addr||"").split(/\n/).filter(Boolean).flatMap(wrap).map(ctr),line,"RECEIPT "+o.no,d,...wrap("Cust: "+o.name),line);
  o.items.forEach(i=>{const p=PRODUCTS[i.pid],u=unitW(p);L.push(...wrap(p.name+(p.label?" "+p.label:"")));const q=i.bt&&i.pc?i.bt+" "+u+" + "+i.pc+" pcs":i.bt?i.bt+" "+u+(i.bt>1?" x "+mny(i.amt/i.bt).replace(".00",""):""):i.pc+" pcs";L.push(pad(" "+q,mny(i.amt)))});
  L.push(line);if(o.disc>0){L.push(pad("Subtotal",mny(o.gross)),pad("Discount",mny(-o.disc)))}L.push(pad("TOTAL",mny(o.total)),pad("Paid"+(o.pay?" ("+o.pay+")":""),mny(paid)));if(o.change>0)L.push(pad("Change",mny(o.change)));if(bal>0.5)L.push(pad("BALANCE DUE",mny(bal)));
- L.push(line,"Re-order:",...wrap(o.agent||S.contact||""),"",ctr("Thank you. Keep this receipt."),ctr("Not an official BIR receipt"));return L.join("\n")}
+ L.push(line,"Re-order:",...wrap(o.agent||S.contact||""),"",ctr(S.msg||"Thank you. Keep this receipt."),ctr("Not an official BIR receipt"));return L.join("\n")}
 function pdf58(txt,no,share){const mm=72/25.4,L=String(txt).replace(/\u20B1/g,"P").split("\n"),mx=Math.max(1,...L.map(l=>l.length)),W=58*mm,fs=Math.min(9,42*mm/(mx*.6)),lh=fs*1.45,top=3*mm,H=top+L.length*lh+6*mm,x=(W-mx*.6*fs)/2,k=L.findIndex(l=>/^\s*Authorized/.test(l));
  const esc=s=>s.replace(/[^\x20-\x7e\xa0-\xff]/g,"?").replace(/([\\()])/g,"\\$1");
  let c="";L.forEach((l,i)=>{const b=i<k||/^(TOTAL|BALANCE DUE)/.test(l);c+="BT 2 Tr "+(b?.3:.22)+" w /F"+(b?2:1)+" "+fs.toFixed(3)+" Tf "+x.toFixed(2)+" "+(H-top-(i+1)*lh+lh*.28).toFixed(2)+" Td ("+esc(l)+") Tj ET\n"});

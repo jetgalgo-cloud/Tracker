@@ -4,7 +4,7 @@ Offline sales and inventory tracker for i-fern dealers: records sales, prints th
 
 **Open the app:** https://jetgalgo-cloud.github.io/Tracker/
 
-**Current version:** NOV326 v6.24
+**Current version:** NOV326 v6.25
 
 ## Good to know
 - Your data stays on your own computer or device. Nothing is uploaded.
@@ -15,3 +15,8 @@ Offline sales and inventory tracker for i-fern dealers: records sales, prints th
 
 ## Support
 Jet Galgo, 0969 142 3223 (call/SMS)
+
+## Guides
+
+- [Setup guide for Windows (PDF)](docs/Sales-Tracker-Guide-for-Windows.pdf) | [web page](docs/Sales-Tracker-Guide-for-Windows.html)
+- [Setup guide for Mac (PDF)](docs/Sales-Tracker-Guide-for-Mac.pdf) | [web page](docs/Sales-Tracker-Guide-for-Mac.html)
