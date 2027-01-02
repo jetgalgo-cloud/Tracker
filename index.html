@@ -226,7 +226,7 @@ table.o td{height:var(--rowh,5.9mm)}table.o .xr td{height:4.6mm;padding:0 5px}ta
  <div class="panel" id="p-inv">
   <div class="cards"><div class="card"><b id="vIn">₱0</b><span>Initial capital / total stock-in @ SRP</span></div><div class="card"><b id="vOh">₱0</b><span>Balance on hand @ SRP</span></div><div class="card"><b id="vOhDp">₱0</b><span>Balance on hand @ DP (cost)</span></div><div class="card"><b id="vSold">₱0</b><span>Stock sold @ SRP</span></div></div>
   <div class="row"><button id="bSetup">⚙ Setup wizard (agent + packages)</button></div>
-  <div class="row">Add / adjust stock: <select id="aPid"></select> units <input id="aQty" type="number" placeholder="+in / −out" style="width:100px"> <select id="aWhy"><option value="">Reason…</option><option>Delivery</option><option>Damaged</option><option>Expired</option><option>Free sample</option><option>Other</option></select> <input id="aNote" placeholder="Note (e.g. delivery)"> <button class="p" id="aAdd">Add</button> <button id="bCnt">📋 Stock count</button>
+  <div class="row">Add / adjust stock: <select id="aPid"></select> units <input id="aQty" type="number" placeholder="+in / −out" style="width:100px"> <select id="aWhy"><option value="">Reason…</option><option>Delivery</option><option>Damaged</option><option>Expired</option><option>Free sample</option><option>Other</option></select> <input id="aNote" placeholder="Note (e.g. delivery)"> <button class="p" id="aAdd">Add</button> <button id="bCnt">📋 Stock count</button> <button id="bPlan">📈 Restock planner</button>
    <span style="color:var(--mut);font-size:12px">Units = pieces for capsules/softgels/sachets, items for skincare. A bottle of 60s = 60 units.</span></div>
   <div id="lowBan" class="noprint"></div>
   <div class="row noprint" id="invF"><span style="color:var(--mut);font-size:12px">Show:</span> <button data-if="all">All</button> <button data-if="low">Needs restocking</button> <button data-if="out">Out of stock</button></div>
@@ -312,6 +312,7 @@ table.o td{height:var(--rowh,5.9mm)}table.o .xr td{height:4.6mm;padding:0 5px}ta
 <p style="margin:4px 0;font-size:13px">The receipt stays in the Sales Log marked VOID. Its stock is returned and it is left out of sales totals, customers and reports. The receipt number is not reused.</p>
 <label>Reason *<br><input id="vReason" style="width:100%" placeholder="e.g. wrong item entered"></label>
 <p><button id="vOk" style="background:#b00020;color:#fff;border:0;padding:8px 14px;border-radius:6px">Void this receipt</button> <button id="vNoBtn">Cancel</button></p></div></div>
+<div class="dlg" id="plan"><div style="max-width:780px;max-height:92vh;overflow:auto;width:96vw"><h3 style="margin:0 0 4px">Restock planner</h3><div id="planBody"></div><div class="acts" style="margin-top:10px"><button class="p" id="planGo">Open Re-orders (DP)</button> <button id="planNo">Close</button></div></div></div>
 <div class="dlg" id="dlg"><div><p id="dmsg"></p><button class="p" id="dok">OK</button></div></div>
 
 <script>/*! xlsx.js (C) 2013-present SheetJS -- http://sheetjs.com */
@@ -528,6 +529,17 @@ function cnUpdate(){let n=0,v=0;cnRead().forEach(r=>{const td=$(`#cnRows tr[data
 function openCount(){$("#cnDate").value=today();
  $("#cnRows").innerHTML=PRO().filter(p=>isOn(p)||stockIn(p.id)-soldUnits(p.id)!==0).map(p=>`<tr data-p="${p.id}"><td>${p.full}${isOn(p)?"":" (hidden)"}</td><td class="n">${stockIn(p.id)-soldUnits(p.id)}</td><td><input type="number" min="0" step="1" data-c="b" style="width:80px"></td><td>${p.u>1?`<input type="number" min="0" step="1" data-c="l" style="width:70px">`:"—"}</td><td class="n" data-d></td></tr>`).join("");
  $$("#cnRows input").forEach(i=>i.oninput=cnUpdate);cnUpdate();$("#cnt").classList.add("on")}
+function planRows(){const td=new Date(today()+"T00:00:00").getTime(),ag=o=>(td-new Date(o.date+"T00:00:00").getTime())/864e5,L=live(),o30=L.filter(o=>ag(o)<=30),first=L.reduce((m,o)=>Math.max(m,ag(o)),0),span=Math.min(30,Math.max(7,Math.ceil(first)||7));
+ return PRO().filter(p=>isOn(p)&&(stockIn(p.id)>0||soldUnits(p.id)>0)).map(p=>{const oh=stockIn(p.id)-soldUnits(p.id),s30=o30.reduce((s,o)=>s+o.items.filter(i=>i.pid===p.id).reduce((a,i)=>a+(i.pc||0)+(i.bt||0)*p.u,0),0),rate=s30/span,dl=rate>0?oh/rate:null,low=P(p.id).low||0,bx=s30/p.u;
+  let st="Steady";if(oh<=0)st="Out";else if(oh<=low||(dl!=null&&dl<=14))st="Restock";else if(s30===0)st="Dead";else if(bx<1)st="Slow";else if(bx>=4)st="Fast";
+  const need=Math.max(0,Math.ceil((rate*30+low-Math.max(oh,0))/p.u));return{p,oh,s30,rate,dl,st,need,bx}}).sort((a,b)=>{const w=r=>r.st==="Out"?0:r.st==="Restock"?1:2;return w(a)-w(b)||(a.dl==null?9e9:a.dl)-(b.dl==null?9e9:b.dl)||b.s30-a.s30})}
+function openPlan(){const R=planRows(),dead=R.filter(r=>r.st==="Dead"),dv=r2(dead.reduce((s,r)=>s+r.oh*dpUnit(r.p),0)),buy=R.filter(r=>r.need>0&&(r.st==="Out"||r.st==="Restock")),col={Out:"#7a1f1f",Restock:"#a35a00",Dead:"#7a1f1f",Slow:"#7a1f1f",Fast:"var(--g)",Steady:"var(--g)"};
+ $("#planBody").innerHTML=`<div style="color:var(--mut);font-size:12px;margin-bottom:6px">Uses your sales of the last 30 days (fewer if you started recently, minimum 7). <b>Restock</b>: at or below the low level, or 14 days or less left. <b>Fast</b>: 4 or more bottles/boxes sold. <b>Slow</b>: less than 1 sold. <b>Dead</b>: in stock, none sold. Suggested buy covers 30 days plus the low level. A guide only, so check it before ordering.</div>`
+ +(buy.length?`<div style="background:#fde8e8;border:1px solid #e3a6a6;color:#7a1f1f;border-radius:6px;padding:6px 10px;margin:6px 0;font-size:13px"><b>Buy soon (${buy.length}):</b> ${buy.slice(0,10).map(r=>esc(r.p.full)+" x"+r.need).join(", ")}${buy.length>10?" and "+(buy.length-10)+" more":""}.</div>`:"")
+ +(dead.length?`<div style="font-size:13px;margin:6px 0"><b>Dead stock:</b> ${dead.length} product${dead.length>1?"s":""}, about ${peso(dv)} at DP (cost) with no sales in 30 days.</div>`:"")
+ +(R.length?`<table class="t"><thead><tr><th>Product</th><th>Status</th><th>On hand (bot/box)</th><th>Sold 30 days (bot/box)</th><th>Days left</th><th>Suggested buy (bot/box)</th></tr></thead><tbody>${R.map(r=>`<tr><td>${r.p.full}</td><td style="font-weight:bold;color:${col[r.st]}">${r.st.toUpperCase()}</td><td class="n">${(r.oh/r.p.u).toFixed(1)}</td><td class="n">${r.bx.toFixed(r.bx%1?1:0)}</td><td class="n">${r.dl==null?"—":r.oh<=0?"out":r.dl>180?"over 180":Math.max(1,Math.round(r.dl))}</td><td class="n"><b>${r.need||"—"}</b></td></tr>`).join("")}</tbody></table>`:`<div style="margin:10px 0">Add stock and record some sales first.</div>`);
+ $("#plan").classList.add("on")}
+$("#bPlan").onclick=openPlan;$("#planNo").onclick=()=>$("#plan").classList.remove("on");$("#planGo").onclick=()=>{$("#plan").classList.remove("on");document.querySelector('.tab[data-t=ro]').click()};
 $("#bCnt").onclick=openCount;$("#cnNo").onclick=()=>$("#cnt").classList.remove("on");
 $("#cnGo").onclick=async()=>{const rs=cnRead().filter(r=>!r.skip);
  if(!rs.length){msg("Enter at least one counted quantity.");return}
@@ -710,7 +722,7 @@ function openLic(){const L=lic(),r=reg();$("#lBody").innerHTML=(r?'🔒 Register
 $("#bLic").onclick=openLic;$("#lNo").onclick=()=>$("#ldlg").classList.remove("on");
 $("#lOk").onclick=()=>{const v=$("#lKey").value.trim(),r=licCheck(v);if(!r.ok){$("#lMsg").textContent=r.why||"Enter a key";return}S.lic=v;persist();$("#ldlg").classList.remove("on");showLic();setStatus("Licensed to "+r.name+" ✓")};
 const trialBlocked=()=>{if(!lic().ok&&trialUsed()>=LIM){openLic();return true}return false};
-const VER="NOV326 v6.25";$("#hVer").textContent=VER;$("#sheetVer").textContent=VER;
+const VER="NOV326 v6.26";$("#hVer").textContent=VER;$("#sheetVer").textContent=VER;
 const h53=s=>{let a=0xdeadbeef,b=0x41c6ce57;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);return 4294967296*(2097151&b)+(a>>>0)};const PASS_OK=7704058228432414;
 $("#wNo").onclick=()=>$("#wdlg").classList.remove("on");
 $("#wGo").onclick=async()=>{if(h53($("#wTxt").value)!==PASS_OK){$("#wTxt").value="";msg("Incorrect passcode. To reset, contact support: Jet Galgo 0969 142 3223 (call / SMS).");return}
